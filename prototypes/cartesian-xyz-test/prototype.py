@@ -15,6 +15,7 @@ Safety: keep the hardware E-stop within reach; start with a low speed.
 """
 
 import json
+import importlib.util
 import math
 import os
 import sys
@@ -28,7 +29,12 @@ import live   # shared push helper (prototypes/live.py)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # so the sibling driver imports cleanly
 from dobot_cartesian import DobotMG400, DobotError  # noqa: E402  (unique name; modules share one namespace)
-from relay_client import RelayClient, RelayError  # noqa: E402  (relay-link backend, stdlib only)
+_relay_spec = importlib.util.spec_from_file_location(
+    "cartesian_xyz_relay_client", os.path.join(HERE, "relay_client.py"))
+_relay_mod = importlib.util.module_from_spec(_relay_spec)
+_relay_spec.loader.exec_module(_relay_mod)
+RelayClient = _relay_mod.RelayClient
+RelayError = _relay_mod.RelayError
 
 MANIFEST = {
     "name": "Cartesian XYZ Test",
@@ -378,7 +384,8 @@ def connect():
             if _robot is not None:
                 _robot.close()
                 _robot = None
-            robot = RelayClient(host, side, control_mode=CONTROL_MODE)
+            robot = RelayClient(host, side, control_mode=CONTROL_MODE,
+                                source=request.host_url.rstrip("/"))
             try:
                 robot.connect()
             except RelayError as e:
@@ -525,7 +532,9 @@ def move():
     except (KeyError, ValueError, TypeError):
         return _fail("Expected numeric x, y, z (r optional)")
     x, y, z, r = _clamp_pose(x, y, z, r)
-    robot.set_target_pose(x, y, z, r)
+    result = robot.set_target_pose(x, y, z, r)
+    if isinstance(result, tuple) and result and result[0] is False:
+        return _fail(result[1] or "relay move failed")
     return _ok(clamped={"x": round(x, 2), "y": round(y, 2),
                         "z": round(z, 2), "r": round(r, 2)})
 

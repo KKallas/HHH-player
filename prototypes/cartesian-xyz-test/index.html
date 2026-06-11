@@ -27,12 +27,18 @@
   button { background:#232733; border:1px solid var(--line); color:var(--txt);
     padding:8px 14px; border-radius:6px; font:inherit; cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--accent); }
-  button:disabled { opacity:.4; cursor:not-allowed; }
+  button:disabled {
+    background:#171b22; border-color:#303642; color:#8f98aa;
+    cursor:not-allowed; opacity:1;
+  }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  button.ok { background:var(--ok); border-color:var(--ok); color:#04210f; }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#7a0b00; font-weight:700; }
   button.stop { background:var(--warn); border-color:var(--warn); color:#2a1c00; font-weight:600; }
-  button.estop { background:var(--estop); border-color:var(--estop); color:#fff;
+  button.estop { background:#c00024; border-color:#c00024; color:#f0fff1;
     font-weight:700; font-size:15px; padding:14px 22px; letter-spacing:.04em; }
+  button.primary:disabled, button.ok:disabled, button.stop:disabled, button.estop:disabled {
+    background:#171b22; border-color:#303642; color:#8f98aa;
+  }
   .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px;
     border-radius:999px; font-size:12px; font-weight:600; background:#232733; color:var(--muted); }
   .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
@@ -72,8 +78,8 @@
     font-variant-numeric:tabular-nums; -moz-appearance:textfield; margin-right:6px; }
   .loccoord:focus { outline:none; border-color:var(--accent); }
   .locrow button { padding:5px 10px; font-size:12px; }
-  .locrow button.locrecall { background:var(--ok); border-color:var(--ok); color:#04210f; }
-  .locrow button.locrecall:disabled { background:#232733; border-color:var(--line); color:var(--muted); }
+  .locrow button.locrecall { background:var(--ok); border-color:var(--ok); color:#7a0b00; font-weight:700; }
+  .locrow button.locrecall:disabled { background:#171b22; border-color:#303642; color:#8f98aa; }
   .locrow button.del { background:#2a1216; border-color:#5a2630; color:#ff8a96; padding:4px 9px; }
   .locrow button.del:hover { border-color:var(--err); }
   #log { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
@@ -84,7 +90,7 @@
   select { background:#0c0e12; border:1px solid var(--line); color:var(--txt);
     padding:8px 10px; border-radius:6px; font:inherit; }
   .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
-  .seg button { border:none; border-radius:0; padding:8px 14px; background:#13161c; color:var(--muted); }
+  .seg button { border:none; border-radius:0; padding:8px 14px; background:#13161c; color:#c6ccd8; }
   .seg button.active { background:var(--accent); color:#fff; }
   .seg button:not(:last-child) { border-right:1px solid var(--line); }
   .relayStat { margin-top:10px; font-size:12px; display:none; align-items:center; gap:10px; flex-wrap:wrap; }

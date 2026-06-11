@@ -16,6 +16,7 @@ Safety: keep the hardware E-stop within reach; start with a low speed.
 """
 
 import json
+import importlib.util
 import os
 import sys
 import threading
@@ -28,7 +29,12 @@ import live   # shared push helper (prototypes/live.py)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # so the sibling driver imports cleanly
 from dobot_joint import DobotMG400, DobotError  # noqa: E402  (unique name; modules share one namespace)
-from relay_client import RelayClient, RelayError  # noqa: E402  (relay-link backend, stdlib only)
+_relay_spec = importlib.util.spec_from_file_location(
+    "joint_angles_relay_client", os.path.join(HERE, "relay_client.py"))
+_relay_mod = importlib.util.module_from_spec(_relay_spec)
+_relay_spec.loader.exec_module(_relay_mod)
+RelayClient = _relay_mod.RelayClient
+RelayError = _relay_mod.RelayError
 
 MANIFEST = {
     "name": "Joint Angles Test",
@@ -333,7 +339,8 @@ def connect():
             if _robot is not None:
                 _robot.close()
                 _robot = None
-            robot = RelayClient(host, side, control_mode=CONTROL_MODE)
+            robot = RelayClient(host, side, control_mode=CONTROL_MODE,
+                                source=request.host_url.rstrip("/"))
             try:
                 robot.connect()
             except RelayError as e:
@@ -481,7 +488,9 @@ def move():
     except (KeyError, ValueError, TypeError, IndexError):
         return _fail("Expected numeric j1, j2, j3 (j4 optional)")
     j1, j2, j3, j4 = _clamp_joints(j1, j2, j3, j4)
-    robot.set_target(j1, j2, j3, j4)
+    result = robot.set_target(j1, j2, j3, j4)
+    if isinstance(result, tuple) and result and result[0] is False:
+        return _fail(result[1] or "relay move failed")
     return _ok(clamped={"j1": round(j1, 2), "j2": round(j2, 2),
                         "j3": round(j3, 2), "j4": round(j4, 2)})
 

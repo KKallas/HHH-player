@@ -26,7 +26,7 @@ import urllib.request
 # Relay path + protocol constants (see the relay HTTP contract).
 RELAY_PATH = "/p/dobot-mg400-relay"
 HEARTBEAT_SECS = 0.7    # refresh the ~2 s lease comfortably ahead of expiry
-HTTP_TIMEOUT = 4.0      # per-request timeout (seconds)
+HTTP_TIMEOUT = 8.0      # per-request timeout (seconds)
 
 
 class RelayError(Exception):
@@ -59,10 +59,11 @@ class RelayClient:
     control_mode: "joint" (this controller) — sent as the relay move/acquire mode.
     """
 
-    def __init__(self, host, side, control_mode="joint"):
+    def __init__(self, host, side, control_mode="joint", source=None):
         self.base = host.rstrip("/") + RELAY_PATH
         self.side = side
         self.control_mode = control_mode
+        self.source = source
 
         self._token = None
         self._lock = threading.Lock()
@@ -76,9 +77,12 @@ class RelayClient:
         """POST JSON to the relay; return (status_code, parsed_json_or_None)."""
         url = self.base + path
         data = json.dumps(payload or {}).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if self.source:
+            headers["X-HHH-Source"] = self.source
         req = urllib.request.Request(
             url, data=data, method="POST",
-            headers={"Content-Type": "application/json"},
+            headers=headers,
         )
         try:
             with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
@@ -103,6 +107,21 @@ class RelayClient:
         except (urllib.error.URLError, OSError, ValueError):
             return None, None
 
+    def _ensure_arm_connected(self):
+        """Make the relay connect this side's arm if the operator has not already
+        done it. This keeps Relay mode usable from the player sandbox while still
+        letting the relay own the real robot connection."""
+        status, body = self._get("/api/state")
+        arm = ((body or {}).get("arms") or {}).get(self.side) or {}
+        if status is not None and arm.get("connected"):
+            return
+        status, body = self._post("/api/connect", {"side": self.side})
+        if status is None:
+            raise RelayError("relay unreachable while connecting arm")
+        if not body or not body.get("ok"):
+            raise RelayError((body or {}).get("error", "relay arm connect failed"),
+                             status=status)
+
     # -- connection (lease) ---------------------------------------------------
     def connect(self):
         """Acquire our side's arm and start heartbeating. Each side owns its own
@@ -113,10 +132,12 @@ class RelayClient:
         if status is None:
             raise RelayError("relay unreachable")
         if not body or not body.get("ok"):
-            raise RelayError((body or {}).get("error", "acquire failed"), status=status)
+            raise RelayError((body or {}).get("error", "acquire failed"),
+                             holder=(body or {}).get("holder"), status=status)
         with self._lock:
             self._token = body.get("token")
             self._hb_ok = True
+        self._ensure_arm_connected()
         self._start_heartbeat()
 
     def _start_heartbeat(self):
@@ -185,13 +206,14 @@ class RelayClient:
             hb_ok = self._hb_ok
         arm, lease = self._our_arm_and_lease(rs)
         pump_mode = arm.get("pump_mode", "off")
-        connected = bool(have_token and hb_ok and arm.get("connected"))
+        link_connected = bool(have_token and hb_ok)
+        arm_connected = bool(arm.get("connected"))
         # We own our own arm now: "holder" (for the controller UI's holder===side
         # check) is OUR side while we're present/driving, else None.
         present = bool(lease.get("present"))
         holder = self.side if (have_token and hb_ok and present) else None
         return {
-            "connected": connected,
+            "connected": link_connected,
             "robot_mode": 0,
             "mode_name": arm.get("mode_name", "RELAY"),
             "enabled": bool(arm.get("enabled")),
@@ -202,8 +224,8 @@ class RelayClient:
             "digital_in": 0,
             "digital_out": self._relay_pump_to_do_bits(pump_mode),
             "pump_mode": pump_mode,
-            "last_feedback": time.time() if connected else 0.0,
-            "feedback_ok": connected,
+            "last_feedback": time.time() if arm_connected else 0.0,
+            "feedback_ok": arm_connected,
             "servo_active": bool(arm.get("servo_active")),
             "servo_error": arm.get("servo_error"),
             # relay-only extras the UI surfaces for the relay link
@@ -230,10 +252,13 @@ class RelayClient:
         token = self._token
         if token is None:
             return
-        self._post("/api/move", {
+        status, body = self._post("/api/move", {
             "side": self.side, "token": token, "mode": "joint",
             "joints": [float(j1), float(j2), float(j3), float(j4)],
         })
+        if not body or not body.get("ok"):
+            return False, (body or {}).get("error", "relay move failed")
+        return True, None
 
     def hold(self):
         token = self._token
@@ -256,7 +281,7 @@ class RelayClient:
     # -- dashboard-style commands (mapped to relay endpoints) -----------------
     def enable(self):
         """Ask the relay to enable the arm (operator-level; clients MAY call it)."""
-        status, body = self._post("/api/enable", {})
+        status, body = self._post("/api/enable", {"side": self.side})
         ok = bool(body and body.get("ok"))
         return (0 if ok else -1), json.dumps(body) if body else ""
 

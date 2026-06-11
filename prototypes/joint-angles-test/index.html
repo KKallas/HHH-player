@@ -27,12 +27,18 @@
   button { background:#232733; border:1px solid var(--line); color:var(--txt);
     padding:8px 14px; border-radius:6px; font:inherit; cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--accent); }
-  button:disabled { opacity:.4; cursor:not-allowed; }
+  button:disabled {
+    background:#171b22; border-color:#303642; color:#8f98aa;
+    cursor:not-allowed; opacity:1;
+  }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  button.ok { background:var(--ok); border-color:var(--ok); color:#04210f; }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#7a0b00; font-weight:700; }
   button.stop { background:var(--warn); border-color:var(--warn); color:#2a1c00; font-weight:600; }
-  button.estop { background:var(--estop); border-color:var(--estop); color:#fff;
+  button.estop { background:#c00024; border-color:#c00024; color:#f0fff1;
     font-weight:700; font-size:15px; padding:14px 22px; letter-spacing:.04em; }
+  button.primary:disabled, button.ok:disabled, button.stop:disabled, button.estop:disabled {
+    background:#171b22; border-color:#303642; color:#8f98aa;
+  }
   .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px;
     border-radius:999px; font-size:12px; font-weight:600; background:#232733; color:var(--muted); }
   .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
@@ -72,8 +78,8 @@
     font-variant-numeric:tabular-nums; -moz-appearance:textfield; margin-right:6px; }
   .loccoord:focus { outline:none; border-color:var(--accent); }
   .locrow button { padding:5px 10px; font-size:12px; }
-  .locrow button.locrecall { background:var(--ok); border-color:var(--ok); color:#04210f; }
-  .locrow button.locrecall:disabled { background:#232733; border-color:var(--line); color:var(--muted); }
+  .locrow button.locrecall { background:var(--ok); border-color:var(--ok); color:#7a0b00; font-weight:700; }
+  .locrow button.locrecall:disabled { background:#171b22; border-color:#303642; color:#8f98aa; }
   .locrow button.del { background:#2a1216; border-color:#5a2630; color:#ff8a96; padding:4px 9px; }
   .locrow button.del:hover { border-color:var(--err); }
   #log { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
@@ -84,7 +90,7 @@
   select { background:#0c0e12; border:1px solid var(--line); color:var(--txt);
     padding:8px 10px; border-radius:6px; font:inherit; }
   .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
-  .seg button { border:none; border-radius:0; padding:8px 14px; background:#13161c; color:var(--muted); }
+  .seg button { border:none; border-radius:0; padding:8px 14px; background:#13161c; color:#c6ccd8; }
   .seg button.active { background:var(--accent); color:#fff; }
   .seg button:not(:last-child) { border-right:1px solid var(--line); }
   .relayStat { margin-top:10px; font-size:12px; display:none; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -109,25 +115,17 @@
 
 <main>
   <section class="panel">
-    <h2>Connection</h2>
+    <h2>Relay Connection</h2>
     <div class="row">
-      <span class="hint" style="margin:0">Link</span>
-      <span class="seg" id="linkSeg">
-        <button type="button" data-link="direct" class="active">Direct</button>
-        <button type="button" data-link="relay">Relay</button>
-      </span>
-      <!-- Direct: talk to the MG400 by IP. -->
-      <input type="text" id="ip" value="192.168.1.6" />
       <!-- Relay: forward to a remote game-master relay over HTTP. -->
-      <input type="text" id="relayHost" value="http://localhost:8000" style="width:200px;display:none" />
-      <select id="relaySide" style="display:none">
+      <input type="text" id="relayHost" value="http://localhost:8000" style="width:200px" />
+      <select id="relaySide">
         <option value="purple">Purple</option>
         <option value="green">Green</option>
       </select>
       <button id="btnConnect" class="primary">Connect</button>
       <button id="btnDisconnect" disabled>Disconnect</button>
       <span style="flex:1"></span>
-      <button id="btnEnable" class="ok" disabled>Enable</button>
       <button id="btnDisable" disabled>Disable</button>
       <button id="btnClear" disabled>Clear Error</button>
     </div>
@@ -137,9 +135,8 @@
       <span id="relayLeaseTxt"></span>
       <span id="relayEstopTxt"></span>
     </div>
-    <div class="hint" id="connHint">Robot must be in API mode — see
-      docs/operations/dobot-api-mode.md. Connect opens control 29999 · motion
-      30003 · feedback 30004.</div>
+    <div class="hint" id="connHint">Relay link: commands forward to the
+      game-master relay over HTTP. Pick your side, then Connect.</div>
   </section>
 
   <section class="panel">
@@ -330,7 +327,7 @@ async function flushMove() {
 
 function setControlsEnabled(on) {
   connected = on;
-  ["btnDisconnect","btnEnable","btnDisable","btnClear","btnEstop","btnStop",
+  ["btnDisconnect","btnDisable","btnClear","btnEstop","btnStop",
    "btnSync","btnSuck","btnBlow","btnPumpOff","speed","smooth"].forEach(id =>
     document.getElementById(id).disabled = !on);
   Object.values(sliderEls).forEach(el => el.disabled = !on);
@@ -339,8 +336,7 @@ function setControlsEnabled(on) {
 }
 
 // Relay link status line: side (purple/green), whether we hold the floor, the
-// remaining lease, and an E-STOP / "held by other side" warning. Hidden in
-// direct mode.
+// remaining lease, and an E-STOP / "held by other side" warning.
 function applyRelayStatus(s) {
   const bar = document.getElementById("relayStat");
   if (s.link !== "relay") { bar.classList.remove("show"); return; }
@@ -510,54 +506,19 @@ async function doEstop() {
   report("E-STOP", await api("/api/estop", {}));
 }
 
-// Connection link mode: "direct" (IP) or "relay" (remote game-master). Toggling
-// just swaps which inputs are shown; Connect sends the matching JSON body.
-let linkMode = "direct";
-function setLinkMode(mode) {
-  linkMode = mode;
-  document.querySelectorAll("#linkSeg button").forEach(b =>
-    b.classList.toggle("active", b.dataset.link === mode));
-  const relay = mode === "relay";
-  document.getElementById("ip").style.display = relay ? "none" : "";
-  document.getElementById("relayHost").style.display = relay ? "" : "none";
-  document.getElementById("relaySide").style.display = relay ? "" : "none";
-  document.getElementById("connHint").textContent = relay
-    ? "Relay link: commands forward to the game-master relay over HTTP (no robot on this LAN). Pick your side, then Connect to take the floor."
-    : "Robot must be in API mode — see docs/operations/dobot-api-mode.md. "
-      + "Connect opens control 29999 · motion 30003 · feedback 30004.";
-}
-
 function wire() {
-  document.querySelectorAll("#linkSeg button").forEach(b =>
-    b.onclick = () => setLinkMode(b.dataset.link));
   document.getElementById("btnConnect").onclick = async () => {
-    if (linkMode === "relay") {
-      const host = document.getElementById("relayHost").value.trim();
-      const side = document.getElementById("relaySide").value;
-      log(`Connecting to relay ${host} as ${side} …`);
-      report("connect (relay)", await api("/api/connect", { mode:"relay", host, side }));
-    } else {
-      const ip = document.getElementById("ip").value.trim();
-      log(`Connecting to ${ip} …`);
-      report("connect", await api("/api/connect", { mode:"direct", ip }));
-    }
+    const host = document.getElementById("relayHost").value.trim();
+    const side = document.getElementById("relaySide").value;
+    log(`Connecting to relay ${host} as ${side} ...`);
+    report("connect (relay)", await api("/api/connect", { mode:"relay", host, side }));
   };
   document.getElementById("btnDisconnect").onclick = async () =>
     report("disconnect", await api("/api/disconnect", {}));
-  document.getElementById("btnEnable").onclick = async () => {
-    const res = report("enable", await api("/api/enable", {}));
-    if (res.ok) setTimeout(syncSliders, 300);  // align sliders to start pose
-  };
   document.getElementById("btnDisable").onclick = async () =>
     report("disable", await api("/api/disable", {}));
   document.getElementById("btnClear").onclick = async () => {
-    const c = report("clear error", await api("/api/clear_error", {}));
-    if (!c.ok) return;
-    // Re-arm so you can drive again: clearing the error alone leaves the servo
-    // follower stopped, so Enable (restarts ServoJ + holds the current pose) is
-    // the documented next step — do it automatically.
-    const e = report("enable", await api("/api/enable", {}));
-    if (e.ok) setTimeout(syncSliders, 300);
+    report("clear error", await api("/api/clear_error", {}));
   };
   document.getElementById("btnStop").onclick = async () => {
     report("stop / hold", await api("/api/stop", {})); syncSliders();
@@ -594,17 +555,15 @@ function wire() {
 async function init() {
   const cfg = await api("/api/config");
   if (cfg.joint_limits) limits = cfg.joint_limits;
-  if (cfg.default_ip) document.getElementById("ip").value = cfg.default_ip;
   // Pre-fill the relay Host + Side from the player-side game-link machine when it's
   // installed (link_defaults; nulls otherwise → keep the existing defaults). The
-  // user can still change them; direct mode is untouched.
+  // user can still change them.
   const ld = cfg.link_defaults || {};
   if (ld.host) document.getElementById("relayHost").value = ld.host;
   if (ld.side === "purple" || ld.side === "green") document.getElementById("relaySide").value = ld.side;
   buildAxes();
   buildSlots();
   wire();
-  setLinkMode("direct");
   setControlsEnabled(false);
   poll();   // initial paint
   const es = new EventSource(BASE + "api/events");   // live pushes; auto-reconnects
